@@ -153,3 +153,23 @@ impl Search {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_rejects_unbounded_areas_and_distinguishes_levels_from_items() {
+        assert!(parse(Kind::Container, &["diamond", "9"]).is_none());
+        assert!(parse(Kind::Inventory, &["diamond", "p:0"]).is_none());
+        assert!(parse(Kind::Inventory, &["diamond", "0"]).is_none());
+        assert_eq!(
+            parse(Kind::Enchantment, &["5", "p:3"]),
+            Some(("*".into(), 5, 3))
+        );
+        assert_eq!(
+            parse(Kind::Inventory, &["Diamond", "2"]),
+            Some(("minecraft:diamond".into(), 2, 1))
+        );
+    }
+}

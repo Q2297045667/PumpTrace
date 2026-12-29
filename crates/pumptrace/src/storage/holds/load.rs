@@ -171,4 +171,9 @@ impl Journal {
         }
         Ok(holds)
     }
+
+    #[cfg(test)]
+    pub(crate) fn held(&self, id: &str) -> Result<Option<Hold>> {
+        Ok(self.held_many(&[id])?.remove(id))
+    }
 }

@@ -107,6 +107,11 @@ impl Journal {
         Ok(granted)
     }
 
+    #[cfg(test)]
+    pub(crate) fn settle_hold(&self, id: &str, hold: &Hold) -> Result<()> {
+        self.settle_holds(&[(id, hold)])
+    }
+
     pub(crate) fn settle_holds(&self, ready: &[(&str, &Hold)]) -> Result<()> {
         let ids = ready.iter().map(|(id, _)| *id).collect::<Vec<_>>();
         let tx = self.0.transaction()?;

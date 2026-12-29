@@ -74,3 +74,43 @@ impl Drops {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delayed_destroy_cannot_be_committed_as_a_drop_free_change() {
+        let mut drops = Drops::None;
+        drops.expect_loot();
+        let mut ticks = 0;
+        assert!(drops.wait(&mut ticks));
+        drops = Drops::Watching {
+            expected: vec![],
+            spawned: vec![1],
+        };
+        assert!(drops.wait(&mut ticks));
+        let remaining = MAX_WAIT_TICKS - ticks;
+        for _ in 0..remaining {
+            assert!(drops.wait(&mut ticks));
+        }
+        assert!(!drops.wait(&mut ticks));
+        assert!(!Drops::Unresolved.wait(&mut 0));
+        assert!(matches!(drops.finish(), Loot::Unresolved));
+    }
+
+    #[test]
+    fn competing_death_or_late_spawn_prevents_reusing_a_partial_match() {
+        let mut drops = Drops::None;
+        assert!(!drops.claim(1, true));
+        let mut drops = Drops::Watching {
+            expected: vec![],
+            spawned: vec![2],
+        };
+        assert!(drops.claim(3, true));
+        assert!(matches!(drops.finish(), Loot::Unresolved));
+        let mut drops = Drops::Resolving;
+        assert!(drops.claim(4, false));
+        assert!(matches!(drops.finish(), Loot::Unresolved));
+    }
+}

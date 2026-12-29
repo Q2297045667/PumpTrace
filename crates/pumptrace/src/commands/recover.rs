@@ -73,3 +73,25 @@ impl Session<'_> {
         Ok(1)
     }
 }
+
+#[cfg(test)]
+#[test]
+fn console_approval_is_bound_to_a_single_owner_and_deadline() {
+    let preview = || Preview {
+        player: "owner".into(),
+        code: "confirmation".into(),
+        receipt: "persistent-receipt".into(),
+        expires: 60,
+    };
+    assert_eq!(
+        preview().confirm("owner", "confirmation", 59).as_deref(),
+        Some("persistent-receipt")
+    );
+    assert!(preview().confirm("other", "confirmation", 59).is_none());
+    assert!(
+        preview()
+            .confirm("owner", "persistent-receipt", 59)
+            .is_none()
+    );
+    assert!(preview().confirm("owner", "confirmation", 60).is_none());
+}

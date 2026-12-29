@@ -106,3 +106,31 @@ impl Session<'_> {
         false
     }
 }
+
+#[cfg(test)]
+#[test]
+fn observed_clear_invalidates_only_the_matching_personal_store() -> anyhow::Result<()> {
+    let preview = Confirmation {
+        id: "owner".into(),
+        ender: true,
+        snapshot: Snapshot::Online(12),
+        expires: 100,
+        token: "code".into(),
+        slots: serde_json::from_str(r#"[{"name":"minecraft:diamond","count":4}]"#)?,
+    };
+    let mut delta = Delta {
+        store: Store::Ender("owner".into()),
+        slot: 0,
+        before: None,
+        after: preview.slots[0].clone(),
+        ground_xyz: None,
+    };
+    assert!(!preview.changed(&delta));
+    std::mem::swap(&mut delta.before, &mut delta.after);
+    assert!(preview.changed(&delta));
+    delta.store = Store::Ender("other".into());
+    assert!(!preview.changed(&delta));
+    delta.store = Store::Player("owner".into());
+    assert!(!preview.changed(&delta));
+    Ok(())
+}

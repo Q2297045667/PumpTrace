@@ -101,3 +101,31 @@ fn message(key: &str, text: &str) -> TextComponent {
 pub(crate) fn line(text: &str) -> TextComponent {
     message("", text)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_literal_chat_and_bounds_the_number_of_styles() -> anyhow::Result<()> {
+        let input = format!(
+            "/pt lookup   i:diamond · {{\"click_event\":{{}}}} {}",
+            "×1 · 钻石 (minecraft:diamond) ".repeat(100)
+        );
+        let parts = spans(&input, "white");
+        assert_eq!(parts[0].color, "aqua");
+        assert_eq!(parts[1].color, "green");
+        assert!(parts.len() <= 32);
+        let json = serde_json::to_string(&parts)?;
+        let spans: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+        assert!(spans.iter().all(|span| span.get("click_event").is_none()));
+        assert_eq!(
+            spans
+                .iter()
+                .filter_map(|span| span["text"].as_str())
+                .collect::<String>(),
+            input
+        );
+        Ok(())
+    }
+}

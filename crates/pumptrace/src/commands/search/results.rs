@@ -66,3 +66,35 @@ impl Search {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Results;
+
+    #[test]
+    fn a_missing_page_is_not_reported_as_page_two_of_one() {
+        let mut results = Results::new(2, 2);
+        for _ in 0..2 {
+            results.record(1, String::new);
+        }
+        assert_eq!(results.pages(), None);
+        results.record(1, String::new);
+        assert_eq!(results.pages(), Some(2));
+        assert_eq!(Results::new(1, 2).pages(), Some(1));
+    }
+
+    #[test]
+    fn count_includes_unrendered_matches_on_both_sides_of_the_page() {
+        let mut results = Results::new(2, 2);
+        let mut rendered = Vec::new();
+        for name in ["A", "B", "C", "D", "E"] {
+            results.record(1, || {
+                rendered.push(name);
+                name.to_owned()
+            });
+        }
+        assert_eq!(results.found, 5);
+        assert_eq!(rendered, ["C", "D"]);
+        assert_eq!(results.rows, [("C".into(), 1), ("D".into(), 1)]);
+    }
+}

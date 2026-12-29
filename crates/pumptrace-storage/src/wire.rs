@@ -144,3 +144,13 @@ impl Write for Wire {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_custom_ca_is_not_ignored() {
+        assert!(Tls::new(Some(b"invalid certificate")).is_err());
+    }
+}

@@ -88,3 +88,30 @@ impl Language<'_> {
         self.trace.0.materials.label(self.dictionary, id, true)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_registry_keys_without_translating_foreign_ids() {
+        let materials = Materials::default();
+        assert_eq!(
+            materials.label(Some(0), "minecraft:wheat", false),
+            "小麦 (minecraft:wheat)"
+        );
+        assert_eq!(
+            materials.label(Some(0), "minecraft:wheat", true),
+            "小麦植株 (minecraft:wheat)"
+        );
+        assert_eq!(
+            materials.label(None, "wall_torch", true),
+            "Torch (wall_torch)"
+        );
+        assert_eq!(materials.label(Some(0), "mod:wheat", false), "mod:wheat");
+        materials.dictionaries[1]
+            .get_or_init(|| Dictionary::from([("item.minecraft.diamond".into(), "鑽石".into())]));
+        assert_eq!(materials.label(Some(1), "diamond", false), "鑽石 (diamond)");
+        assert_eq!(materials.label(Some(1), "wheat", false), "小麦 (wheat)");
+    }
+}

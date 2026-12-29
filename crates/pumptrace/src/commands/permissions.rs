@@ -110,3 +110,28 @@ impl Access {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Access;
+
+    #[test]
+    fn protection_override_never_grants_cross_world_or_self_access() {
+        let mut access = Access {
+            own: false,
+            others: true,
+            cross: false,
+            bypass: false,
+            world: "survival".into(),
+        };
+        assert!(access.allows(false, "survival", false));
+        assert!(!access.allows(false, "survival", true));
+        access.bypass = true;
+        assert!(access.allows(false, "survival", true));
+        assert!(!access.allows(false, "nether", true));
+        assert!(!access.allows(true, "survival", true));
+        access.cross = true;
+        access.others = false;
+        assert!(!access.allows(false, "nether", false));
+    }
+}

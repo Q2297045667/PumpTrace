@@ -117,3 +117,25 @@ impl State {
         Some(format!("{} / {}", face("front_text")?, face("back_text")?))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sign_compound_order_is_irrelevant_but_wrong_entity_types_are_rejected() -> anyhow::Result<()>
+    {
+        let mut bytes = b"\x0a\x08\x00\x02id\x00\x0eminecraft:sign\x0a\x00\x0afront_text\x00\x0a\x00\x09back_text\x00\x00".to_vec();
+        let sorted = canonical_sign("minecraft:oak_wall_sign", bytes.clone())
+            .ok_or_else(|| anyhow::anyhow!("valid sign"))?;
+        assert_ne!(sorted, bytes);
+        assert_eq!(
+            canonical_sign("minecraft:oak_sign", sorted.clone()),
+            Some(sorted)
+        );
+        assert!(canonical_sign("minecraft:oak_hanging_sign", bytes.clone()).is_none());
+        assert!(canonical_sign("minecraft:chest", bytes.clone()).is_none());
+        bytes.pop();
+        assert!(canonical_sign("minecraft:oak_sign", bytes).is_none());
+        Ok(())
+    }
+}

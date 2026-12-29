@@ -91,3 +91,56 @@ impl Move {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::Result;
+
+    #[test]
+    fn transfer_preserves_components_and_rejects_unmatched_stacks() -> Result<()> {
+        let mut target: Slots = serde_json::from_str(
+            r#"[{"name":"minecraft:stone","count":5,"components":{"minecraft:damage":{"Int":2}}}]"#,
+        )?;
+        let mut actor: Slots =
+            serde_json::from_str(r#"[null,{"name":"minecraft:stone","count":1}]"#)?;
+        let move_items =
+            Move::parse(&["take", "0", "0", "3"]).ok_or_else(|| anyhow::anyhow!("take"))?;
+        let mut expected = target[0]
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("test stack"))?;
+        assert!(move_items.transfer(&mut target, &mut actor));
+        expected.count = 3;
+        assert_eq!(actor[0], Some(expected.clone()));
+        expected.count = 2;
+        assert_eq!(target[0], Some(expected));
+        let original = actor.clone();
+        let before = target.clone();
+        for args in [
+            ["take", "0", "1", "1"],
+            ["take", "0", "0", "3"],
+            ["give", "0", "41", "1"],
+        ] {
+            let change = Move::parse(&args).ok_or_else(|| anyhow::anyhow!("transfer"))?;
+            assert!(!change.transfer(&mut target, &mut actor));
+            assert_eq!(actor, original);
+            assert_eq!(target, before);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn moving_a_stack_cannot_credit_its_source_twice() -> Result<()> {
+        let mut target: Slots =
+            serde_json::from_str(r#"[{"name":"minecraft:stone","count":5},null]"#)?;
+        let original = target.clone();
+        let change =
+            Move::parse(&["move", "0", "0", "1"]).ok_or_else(|| anyhow::anyhow!("move"))?;
+        assert!(!change.transfer(&mut target, &mut vec![]));
+        assert_eq!(target, original);
+        let change = Move::parse(&["move", "0", "1"]).ok_or_else(|| anyhow::anyhow!("move"))?;
+        assert!(change.transfer(&mut target, &mut vec![]));
+        assert_eq!(target, vec![None, original[0].clone()]);
+        Ok(())
+    }
+}

@@ -81,3 +81,27 @@ impl DatabaseConfig {
         Ok(Database::Remote(RefCell::new(Box::new(conn)), kind))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn database_config_rejects_unknown_engines_and_incomplete_connections() -> Result<()> {
+        let default = include_str!("../../../../../config.toml");
+        let cfg: crate::service::Config = toml::from_str(default)?;
+        assert!(matches!(cfg.database, DatabaseConfig::Sqlite {}));
+        for backend in ["mysql", "postgresql", "mariadb", "postgres", "other"] {
+            assert!(
+                toml::from_str::<crate::service::Config>(
+                    &default.replace("\"sqlite\"", &format!("\"{backend}\""))
+                )
+                .is_err()
+            );
+        }
+        assert!(
+            toml::from_str::<crate::service::Config>(&format!("{default}\nusername='wrong'"))
+                .is_err()
+        );
+        Ok(())
+    }
+}

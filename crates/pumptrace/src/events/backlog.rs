@@ -2,6 +2,8 @@
 //! history and logout snapshots, never inventory or world operations.
 
 mod profiles;
+#[cfg(test)]
+mod tests;
 mod writer;
 
 use super::Edit;

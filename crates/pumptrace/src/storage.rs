@@ -3,6 +3,8 @@ mod batches;
 mod database;
 mod history;
 mod holds;
+#[cfg(test)]
+mod integration;
 mod intents;
 mod model;
 mod operations;
@@ -13,6 +15,8 @@ mod reports;
 mod resources;
 mod selection;
 mod slots;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     filter::{Action, Filter},
@@ -39,6 +43,10 @@ const SELECT_EDITS: &str = "SELECT id,time,player,uuid,world,x,y,z,action,before
 impl Journal {
     pub fn connect(dir: &Path, config: &DatabaseConfig) -> Result<Self> {
         Self::initialize(config.connect(dir)?)
+    }
+    #[cfg(test)]
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::initialize(Database::local(path)?)
     }
 
     fn initialize(db: Database) -> Result<Self> {

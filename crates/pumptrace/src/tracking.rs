@@ -166,3 +166,34 @@ impl Trace {
         self.listen::<InventoryMoveItemEvent>(ctx, EventPriority::Highest, true);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::{Context as _, Result};
+
+    #[test]
+    fn a_grant_between_polls_cannot_be_rebased_away() -> Result<()> {
+        let mut tracker = Tracker::default();
+        let store = Store::Player("Alex".into());
+        let watch = tracker.players.entry("Alex".into()).or_default();
+        watch.before.insert(store.clone(), vec![None, None]);
+        let live: Slots = serde_json::from_str(r#"[{"name":"minecraft:diamond","count":7},null]"#)?;
+        let mut delta = Delta {
+            store: store.clone(),
+            slot: 0,
+            before: live[0].clone(),
+            after: None,
+            ground_xyz: None,
+        };
+        assert!(tracker.unsampled(&delta));
+        let watch = tracker.players.get_mut("Alex").context("missing watch")?;
+        watch.before.insert(store.clone(), live.clone());
+        assert!(!tracker.unsampled(&delta));
+        tracker.rebase(&store, &live, Some(vec![None, None]));
+        assert!(tracker.unsampled(&delta));
+        delta.after = delta.before.take();
+        assert!(!tracker.unsampled(&delta));
+        Ok(())
+    }
+}

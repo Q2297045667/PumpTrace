@@ -133,3 +133,62 @@ impl crate::Runtime {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restart_recovers_the_latest_logout_and_invalidates_stale_revisions() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target")
+            .join(format!("profile-test-{}", std::process::id()));
+        let identity = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+        let mut p = Profile {
+            id: "11111111-1111-4111-8111-111111111111".into(),
+            name: "Alex".into(),
+            world: "world".into(),
+            time: 100,
+            revision: 0,
+            protected: false,
+            inventory: vec![None; items::CURSOR + 1],
+            ender: vec![None; 27],
+        };
+        let db = Journal::open(Path::new(":memory:"))?;
+        let mut disk = Backlog::open(&dir, identity.into())?;
+        disk.store_profile(&p)?;
+        p.inventory[0] = Some(serde_json::from_str(
+            r#"{"name":"minecraft:diamond","count":7}"#,
+        )?);
+        disk.store_profile(&p)?;
+        assert_eq!(disk.count, 1);
+        drop(disk);
+        assert!(Backlog::open(&dir, p.id.clone()).is_err());
+        let mut disk = Backlog::open(&dir, identity.into())?;
+        disk.recover_profile(&db)?;
+        assert_eq!(disk.count, 0);
+        let saved = db.profile("Alex")?.context("missing profile")?;
+        assert_eq!(saved.inventory, p.inventory);
+
+        // Another session may have closed in the same second with identical items.
+        disk.store_profile(&p)?;
+        disk.recover_profile(&db)?;
+        assert!(db.profile("Alex")?.context("missing profile")?.revision > saved.revision);
+        let cleared = vec![None; items::CURSOR + 1];
+        assert!(!db.schedule(&saved, false, &cleared, "Op", "op")?);
+
+        disk.store_profile(&p)?;
+        p.time += 1;
+        p.inventory.swap(0, 2);
+        db.remember_profile(&p)?;
+        disk.recover_profile(&db)?;
+        assert_eq!(
+            db.profile("Alex")?.context("missing profile")?.inventory,
+            p.inventory
+        );
+        assert_eq!(db.stats()?, (0, 0, 0, 0));
+        fs::remove_dir(disk.dir)?;
+        fs::remove_dir(dir)?;
+        Ok(())
+    }
+}

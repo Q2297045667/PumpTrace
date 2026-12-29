@@ -104,3 +104,26 @@ impl Trace {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn aliases_cannot_shadow_commands_or_dangle_permissions() {
+        let mut names = HashSet::new();
+        for &(action, aliases, _) in COMMANDS {
+            for name in std::iter::once(action).chain(aliases.iter().copied()) {
+                assert!(names.insert(name), "duplicate command {name}");
+            }
+            if let Some(node) = required_permission(action) {
+                assert!(
+                    COMMANDS.iter().any(
+                        |(name, _, _)| *name == node && required_permission(name) == Some(node)
+                    )
+                );
+            }
+        }
+    }
+}

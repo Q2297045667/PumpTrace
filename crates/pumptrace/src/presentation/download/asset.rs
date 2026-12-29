@@ -103,3 +103,25 @@ pub(super) fn cache(directory: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
     fs::rename(tmp, path)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_only_verified_assets_and_keeps_materials() -> Result<()> {
+        let bytes = br#"{"item.minecraft.diamond":"Diamond","gui.no":"No"}"#;
+        let asset = Asset {
+            hash: format!("{:x}", Sha1::digest(bytes)),
+            size: bytes.len(),
+        };
+        let dict = asset.decode(bytes)?;
+        assert_eq!(dict.len(), 1);
+        assert_eq!(dict["item.minecraft.diamond"], "Diamond");
+        assert!(asset.decode(&bytes[1..]).is_err());
+        let mut tampered = *bytes;
+        tampered[30] = b'X';
+        assert!(asset.decode(&tampered).is_err());
+        Ok(())
+    }
+}

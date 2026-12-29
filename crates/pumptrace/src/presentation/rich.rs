@@ -90,3 +90,35 @@ pub(super) fn component(template: &Template, args: &[(&str, &str)]) -> TextCompo
         .and_then(|json| TextComponent::from_json(&json).ok())
         .unwrap_or_else(|| TextComponent::text(&plain(template, args)))
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[test]
+fn only_template_tokens_can_create_client_components() -> anyhow::Result<()> {
+    use anyhow::Context;
+    use std::fs;
+    let data = tempfile::tempdir()?;
+    let dir = data.path().join("lang");
+    fs::create_dir(&dir)?;
+    fs::write(
+        dir.join("en_us.json"),
+        r#"{"inventory.done":"&6<lang:key.sneak>&#4aB00C<keybind:key.sneak>&r{name}"}"#,
+    )?;
+    let catalog = pumptrace_i18n::Catalog::load(data.path(), false).map_err(anyhow::Error::msg)?;
+    let template = catalog
+        .message(Some("en_us"), "inventory.done")
+        .context("missing translation")?;
+    let value = r#"&c{other}<keybind:key.jump>{"click_event":{}}"#;
+    let encoded = serde_json::to_value(formatted(template, &[("name", value)]))?;
+    assert_eq!(
+        encoded,
+        serde_json::json!({
+            "text": "",
+            "extra": [
+                {"translate":"key.sneak","color":"gold"},
+                {"keybind":"key.sneak","color":"#4AB00C"},
+                {"text":value,"color":"white"}
+            ]
+        })
+    );
+    Ok(())
+}

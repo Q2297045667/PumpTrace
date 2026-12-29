@@ -6,6 +6,18 @@ const PENDING_BLOCK: &str = "EXISTS(SELECT 1 FROM members m JOIN edits e ON e.id
     AND m.batch<>?5 AND e.before_state IS NOT NULL)";
 
 impl Journal {
+    #[cfg(test)]
+    pub fn slot_current(
+        &self,
+        store: &Store,
+        slot: usize,
+        ids: &[i64],
+        source: Option<i64>,
+        batch: Option<i64>,
+    ) -> Result<bool> {
+        self.slots_current(&[(store, slot, ids)], source, batch)
+    }
+
     /// Match every slot suffix in bounded groups. An identical stack cannot
     /// justify crossing another edit. Replay snapshots and replaces entire
     /// stores, so an unsettled write on any of their slots must block it.

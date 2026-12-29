@@ -11,6 +11,9 @@ mod recover;
 mod repair;
 mod replay;
 
+#[cfg(test)]
+mod tests;
+
 use crate::{
     Runtime,
     filter::Action,

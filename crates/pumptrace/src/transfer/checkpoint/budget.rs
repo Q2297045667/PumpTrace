@@ -75,3 +75,28 @@ impl Budget {
         Ok(self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_phases_must_fit_including_unchanged_ender_items() -> Result<()> {
+        let mut snapshot = Snapshot {
+            token: "transfer".into(),
+            delivering: false,
+            inventory: vec![None; items::CURSOR + 1],
+            ender: serde_json::from_str(r#"[{"name":"minecraft:diamond","count":2}]"#)?,
+        };
+        let bytes = serde_json::to_vec(&snapshot)?.len();
+        let mut budget = Budget([bytes; 2]);
+        budget.charge(&snapshot)?;
+        snapshot.delivering = true;
+        snapshot.inventory[3] = snapshot.ender[0].clone();
+        assert!(budget.charge(&snapshot).is_err());
+        snapshot.inventory[3] = None;
+        budget.charge(&snapshot)?;
+        assert!(budget.charge(&snapshot).is_err());
+        Ok(())
+    }
+}

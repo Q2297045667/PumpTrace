@@ -61,3 +61,31 @@ impl Trace {
         Some(rt.tracker.reserve_for(self, stores))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Location;
+
+    #[test]
+    fn nested_hopper_snapshots_block_replay_until_the_last_read() {
+        let mut tracker = Tracker::default();
+        let ground = Store::Ground("drop".into());
+        let hopper = Store::Container(
+            Location {
+                world: "world".into(),
+                xyz: [1, 2, 3],
+            },
+            "minecraft:hopper".into(),
+        );
+        let pickup = [ground.clone(), hopper.clone()];
+        let export = std::slice::from_ref(&hopper);
+        tracker.reserve(&pickup);
+        tracker.reserve(export);
+        tracker.release(&pickup);
+        assert!(tracker.in_use(&hopper));
+        assert!(!tracker.in_use(&ground));
+        tracker.release(export);
+        assert!(!tracker.in_use(&hopper));
+    }
+}

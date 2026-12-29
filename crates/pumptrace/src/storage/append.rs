@@ -3,6 +3,11 @@ use resources::BLOCK;
 use std::collections::BTreeMap;
 
 impl Journal {
+    #[cfg(test)]
+    pub fn append(&mut self, edits: &[Edit]) -> Result<()> {
+        self.append_batches(edits, &[])
+    }
+
     pub(crate) fn append_batches(
         &mut self,
         edits: &[Edit],

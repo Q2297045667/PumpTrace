@@ -50,3 +50,34 @@ pub fn changes_totals<'a>(changes: impl Iterator<Item = &'a Delta>) -> bool {
 pub fn missing_destination(deltas: &[Delta]) -> bool {
     net_counts(deltas.iter().map(|d| (&d.before, &d.after))).any(|amount| amount < 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debit_only_takes_changed_stacks_and_preserves_components() -> anyhow::Result<()> {
+        let named: Option<Stack> = serde_json::from_str(
+            r#"{"name":"minecraft:stone","count":3,"components":{"minecraft:custom_name":{"String":"A"}}}"#,
+        )?;
+        let ordinary: Option<Stack> =
+            serde_json::from_str(r#"{"name":"minecraft:stone","count":3}"#)?;
+        let mut before = vec![named.clone(), ordinary.clone(), None];
+        let mut after = vec![None, ordinary.clone(), named.clone()];
+        assert!(same_totals(&before, &after));
+        after[2] = ordinary.clone();
+        assert!(!same_totals(&before, &after));
+        after[2] = named.clone();
+
+        let store = Store::Player("a".into());
+        let changes = take_deltas(&store, &mut before, &after).collect::<Vec<_>>();
+        assert_eq!(before, [None, ordinary, None]);
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[0].slot, 0);
+        assert_eq!(changes[0].before, named);
+        assert_eq!(changes[1].slot, 2);
+        assert_eq!(changes[1].after, named);
+        assert!(!changes_totals(changes.iter()));
+        Ok(())
+    }
+}

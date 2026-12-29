@@ -1,5 +1,7 @@
 //! Keep the pre-mutation candidate separate from the verified edit.
 mod observe;
+#[cfg(test)]
+mod tests;
 
 use super::{Capture, loaded, loot, namespaced, pos};
 use crate::{

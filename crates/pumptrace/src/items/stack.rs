@@ -113,3 +113,6 @@ impl Stack {
         matches!(self.components.get("minecraft:custom_data"), Some(Tag::Compound(data)) if data.contains_key("PumpTraceHold"))
     }
 }
+
+#[cfg(test)]
+mod tests;

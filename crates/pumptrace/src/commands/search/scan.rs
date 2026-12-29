@@ -123,3 +123,47 @@ async fn inventory_count(target: &Player, id: &str, item: &str) -> u32 {
     }
     total
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{cells, items};
+    use std::collections::HashSet;
+
+    #[test]
+    fn resumed_scan_covers_every_cell_once_including_the_last_partial_tick() {
+        let mut seen = HashSet::new();
+        let mut start = 0;
+        while start < 343 {
+            let (total, batch) = cells([-3, 64, 7], 3, start);
+            assert_eq!(total, 343);
+            let count = seen.len();
+            for [x, y, z] in batch {
+                assert!((-6..=0).contains(&x));
+                assert!((61..=67).contains(&y));
+                assert!((4..=10).contains(&z));
+                assert!(seen.insert([x, y, z]));
+            }
+            assert!(seen.len() > count);
+            start = seen.len();
+        }
+        assert_eq!(seen.len(), 343);
+    }
+
+    #[test]
+    fn search_uses_both_book_and_equipment_enchantments() -> anyhow::Result<()> {
+        let stack: items::Stack = serde_json::from_str(
+            r#"{
+            "name":"minecraft:enchanted_book", "count":1,
+            "components":{
+                "minecraft:stored_enchantments":{"Compound":{"minecraft:sharpness":{"Int":5}}},
+                "minecraft:enchantments":{"Compound":{"minecraft:mending":{"Int":1}}}
+            }
+        }"#,
+        )?;
+        assert_eq!(stack.enchant_level(None), 5);
+        assert_eq!(stack.enchant_level(Some("minecraft:sharpness")), 5);
+        assert_eq!(stack.enchant_level(Some("minecraft:mending")), 1);
+        assert_eq!(stack.enchant_level(Some("other:mending")), 0);
+        Ok(())
+    }
+}

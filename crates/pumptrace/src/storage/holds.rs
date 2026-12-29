@@ -7,6 +7,9 @@ use anyhow::{Context, bail};
 use database::Transaction;
 use std::collections::{BTreeMap, HashSet};
 
+#[cfg(test)]
+pub(super) mod tests;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Hold {
     pub edit: i64,

@@ -166,3 +166,49 @@ impl Trace {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[test]
+fn reload_only_publishes_config_and_language_together() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path();
+    // Preseed the journal identity so native tests do not need the Wasm UUID host.
+    Journal::open(&path.join("history.sqlite3"))?
+        .identity(|| "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".into())?;
+    let trace = Trace::open(path)?;
+    let previous = trace.language(None);
+    let config = path.join("config.toml");
+    let changed = fs::read_to_string(&config)?.replace("page_size = 6", "page_size = 3");
+    fs::write(&config, &changed)?;
+    let file = path.join("lang/zh_cn.json");
+    fs::write(&file, r#"{"empty":"{unexpected}"}"#)?;
+    assert!(trace.reload().is_err());
+    assert_eq!(trace.settings().config.page_size, 6);
+    fs::write(&file, r#"{"empty":"empty-override"}"#)?;
+    fs::write(
+        &config,
+        changed.replace(
+            "download_translations = true",
+            "download_translations = false",
+        ),
+    )?;
+    assert!(trace.reload().is_err());
+    assert_eq!(
+        trace.language(None).text("empty", &[]),
+        previous.text("empty", &[])
+    );
+    fs::write(&config, changed)?;
+    {
+        let _other = trace
+            .0
+            .reloading
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(trace.reload().is_err());
+    }
+    assert!(trace.reload()? >= 2);
+    assert_eq!(trace.settings().config.page_size, 3);
+    assert_eq!(trace.language(None).text("empty", &[]), "empty-override");
+    assert_ne!(previous.text("empty", &[]), "empty-override");
+    Ok(())
+}

@@ -100,3 +100,57 @@ impl Trace {
         self.lock().db.offline_pending(id)
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::Profile;
+    use crate::items;
+    use crate::storage::Journal;
+    use anyhow::Result;
+    use std::path::Path;
+
+    #[test]
+    fn stale_snapshots_grants_and_double_claims_are_refused() -> Result<()> {
+        let db = Journal::open(Path::new(":memory:"))?;
+        exercise(&db)
+    }
+
+    pub(crate) fn exercise(db: &Journal) -> Result<()> {
+        let mut profile = Profile {
+            id: "00552233-4455-6677-8899-aabbccddeeff".into(),
+            name: "离线Alex".into(),
+            world: "test".into(),
+            time: 100,
+            inventory: vec![None; items::CURSOR + 1],
+            ender: vec![None; 27],
+            protected: false,
+            revision: 0,
+        };
+        profile.inventory[0] = Some(serde_json::from_str(
+            r#"{"name":"minecraft:diamond","count":3}"#,
+        )?);
+        db.remember_profile(&profile)?;
+        let stale = db
+            .profile("离线Alex")?
+            .ok_or_else(|| anyhow::anyhow!("missing snapshot"))?;
+        db.remember_profile(&profile)?;
+        let mut after = profile.inventory.clone();
+        after.swap(0, 3);
+        assert!(!db.schedule(&stale, false, &after, "Op", "op")?);
+        let current = db
+            .profile(&profile.id)?
+            .ok_or_else(|| anyhow::anyhow!("missing current snapshot"))?;
+        after[0] = after[3].clone();
+        assert!(!db.schedule(&current, false, &after, "Op", "op")?);
+        after[0] = None;
+        assert!(db.schedule(&current, false, &after, "Op", "op")?);
+        assert!(!db.schedule(&current, false, &after, "Other", "other")?);
+        let intent = db
+            .intent(&profile.id)?
+            .ok_or_else(|| anyhow::anyhow!("missing intent"))?;
+        assert_eq!(intent.desired, after);
+        assert!(db.claim_intent(&profile.id, &intent)?);
+        assert!(!db.claim_intent(&profile.id, &intent)?);
+        Ok(())
+    }
+}

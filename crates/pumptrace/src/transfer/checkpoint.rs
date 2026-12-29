@@ -251,3 +251,23 @@ pub(crate) fn load_evidence(dir: &Path, db: &Journal) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unrelated_receipt_cannot_enter_a_new_backup() {
+        let mut checkpoint = Checkpoint {
+            id: "wave".into(),
+            players: BTreeMap::new(),
+        };
+        let data = Snapshot {
+            token: "new".into(),
+            delivering: false,
+            inventory: vec![None; items::CURSOR + 1],
+            ender: vec![Some(Stack::receipt("previous", "Alex", 0, true))],
+        };
+        assert!(checkpoint.add("Alex", data).is_err());
+    }
+}

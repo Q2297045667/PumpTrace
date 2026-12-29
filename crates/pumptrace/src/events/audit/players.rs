@@ -174,3 +174,28 @@ listeners! {
         audit.trace.audit_record(Some(&e.player), location_at(&world, target.get_position()), Action::Interact, describe(&server, &target));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::command;
+
+    #[test]
+    fn command_history_does_not_collect_credentials_or_confirmation_codes() {
+        for input in [
+            "/pt apply 01234567",
+            "//PumpTrace:PT apply 01234567",
+            "pumptrace help",
+        ] {
+            assert_eq!(command(input), None);
+        }
+        for (input, expected) in [
+            (" /AUTH:Login secret", "/auth:login"),
+            ("execute as Alex run login secret", "/execute"),
+            ("give Alex diamond[custom_data={token:1}]", "/give"),
+            ("msg Alex secret", "/msg"),
+            ("give Alex diamond 7", "/give Alex diamond 7"),
+        ] {
+            assert_eq!(command(input).as_deref(), Some(expected));
+        }
+    }
+}

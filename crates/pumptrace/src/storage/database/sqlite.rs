@@ -13,7 +13,7 @@ use std::{
 pub(crate) struct Local {
     // Drop the connection before releasing exclusive ownership.
     connection: rusqlite::Connection,
-    _owner: UdpSocket,
+    _owner: Option<UdpSocket>,
 }
 
 impl Deref for Local {
@@ -105,7 +105,11 @@ impl Database {
     pub(in crate::storage) fn local(path: &Path) -> Result<Self> {
         // WASI lacks POSIX file locks. Only use a lockless VFS with our
         // exclusive owner held throughout hot-journal recovery and close.
-        let owner = acquire_owner(path)?;
+        let owner = if cfg!(test) && path == Path::new(":memory:") {
+            None
+        } else {
+            Some(acquire_owner(path)?)
+        };
         let db = rusqlite::Connection::open_with_flags_and_vfs(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -162,4 +166,33 @@ pub(super) fn query(db: &rusqlite::Connection, sql: &str, args: &[Value]) -> Res
     }
 
     Ok(result)
+}
+
+#[test]
+fn exclusive_owner_survives_idle_periods_and_reopens_without_removing_foreign_locks() -> Result<()>
+{
+    use crate::storage::Journal;
+
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(format!("owner-test-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let path = dir.join("history.sqlite3");
+    let lock = path.with_added_extension("lock");
+    let first = Journal::open(&path)?;
+    assert!(!lock.exists());
+    assert!(Journal::open(&path).is_err());
+    drop(first);
+    let reopened = Journal::open(&path)?;
+    assert_eq!(reopened.stats()?, (0, 0, 0, 0));
+    drop(reopened);
+
+    fs::create_dir(&lock)?;
+    assert!(Journal::open(&path).is_err());
+    assert!(lock.is_dir());
+    fs::remove_dir(lock)?;
+    fs::write(path.with_added_extension("owner"), "PumpTrace 0")?;
+    assert!(Journal::open(&path).is_err());
+    fs::remove_dir_all(dir)?;
+    Ok(())
 }
