@@ -173,11 +173,8 @@ fn exclusive_owner_survives_idle_periods_and_reopens_without_removing_foreign_lo
 {
     use crate::storage::Journal;
 
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target")
-        .join(format!("owner-test-{}", std::process::id()));
-    fs::create_dir(&dir)?;
-    let path = dir.join("history.sqlite3");
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("history.sqlite3");
     let lock = path.with_added_extension("lock");
     let first = Journal::open(&path)?;
     assert!(!lock.exists());
@@ -193,6 +190,6 @@ fn exclusive_owner_survives_idle_periods_and_reopens_without_removing_foreign_lo
     fs::remove_dir(lock)?;
     fs::write(path.with_added_extension("owner"), "PumpTrace 0")?;
     assert!(Journal::open(&path).is_err());
-    fs::remove_dir_all(dir)?;
+    dir.close()?;
     Ok(())
 }

@@ -19,7 +19,7 @@ impl Session<'_> {
                     "database",
                     self.trace.settings().config.database.label().into(),
                 ),
-                ("version", env!("CARGO_PKG_VERSION").into()),
+                ("version", crate::VERSION.into()),
                 ("count", total.to_string()),
                 ("pending", (pending - queued).to_string()),
                 ("queued", queued.to_string()),

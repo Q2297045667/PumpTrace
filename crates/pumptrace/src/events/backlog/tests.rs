@@ -90,16 +90,13 @@ fn restart_recovers_an_uncommitted_suffix_without_repeating_the_prefix() -> Resu
 
 #[test]
 fn paused_writer_checkpoints_before_resume_and_recovers_after_restart() -> Result<()> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target")
-        .join(format!("paused-test-{}", std::process::id()));
-    fs::create_dir(&dir)?;
-    let db = Journal::open(&dir.join("history.sqlite3"))?;
+    let dir = tempfile::tempdir()?;
+    let db = Journal::open(&dir.path().join("history.sqlite3"))?;
     db.identity(|| "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".into())?;
     drop(db);
     let receipt = "11111111-1111-4111-8111-111111111111";
     {
-        let trace = crate::Trace::open(&dir)?;
+        let trace = crate::Trace::open(dir.path())?;
         let mut rt = trace.lock();
         rt.paused = true;
         rt.capture.enqueue(edit("paused"));
@@ -110,13 +107,13 @@ fn paused_writer_checkpoints_before_resume_and_recovers_after_restart() -> Resul
         assert!(!rt.db.received(receipt)?);
     }
     {
-        let trace = crate::Trace::open(&dir)?;
+        let trace = crate::Trace::open(dir.path())?;
         let mut rt = trace.lock();
         rt.write_tick();
         assert!(rt.db.received(receipt)?);
         assert_eq!(rt.capture.backlog(), (0, 0));
         assert!(!rt.capture.failed);
     }
-    fs::remove_dir_all(dir)?;
+    dir.close()?;
     Ok(())
 }

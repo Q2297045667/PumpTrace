@@ -28,6 +28,23 @@ use std::{
 };
 
 const NAME: &str = "PumpTrace";
+const VERSION: &str = match option_env!("PUMPKIN_PLUGIN_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+// Market distributes just the component. Keep the storage driver's notices with it.
+#[cfg(target_family = "wasm")]
+#[used]
+#[unsafe(link_section = "pumptrace.storage.NOTICE")]
+static STORAGE_NOTICE: [u8; include_bytes!("../../pumptrace-storage/NOTICE").len()] =
+    *include_bytes!("../../pumptrace-storage/NOTICE");
+
+#[cfg(target_family = "wasm")]
+#[used]
+#[unsafe(link_section = "pumptrace.storage.LICENSE")]
+static STORAGE_LICENSE: [u8; include_bytes!("../../pumptrace-storage/LICENSE").len()] =
+    *include_bytes!("../../pumptrace-storage/LICENSE");
 
 fn warn(error: impl std::fmt::Display) {
     logging::log(Level::Warn, &format!("{NAME}: {error}"));
@@ -88,7 +105,7 @@ impl Plugin for PumpTrace {
     fn metadata(&self) -> PluginMetadata {
         PluginMetadata {
             name: NAME.into(),
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: VERSION.into(),
             authors: vec!["PumpTrace contributors".into()],
             description: env!("CARGO_PKG_DESCRIPTION").into(),
             dependencies: vec![],

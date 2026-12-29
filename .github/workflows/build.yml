@@ -1,0 +1,208 @@
+name: Build
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      channel:
+        description: Publish a stable release or a nightly prerelease
+        required: true
+        type: string
+      version:
+        description: Stable version entered by the maintainer
+        required: false
+        type: string
+    outputs:
+      release_tag:
+        description: GitHub release tag
+        value: ${{ jobs.wasm.outputs.release_tag }}
+      plugin_version:
+        description: Version embedded in the plugin component
+        value: ${{ jobs.wasm.outputs.plugin_version }}
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+
+jobs:
+  checks:
+    name: Rust checks and database tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test-root
+          MYSQL_DATABASE: pumptrace
+          MYSQL_USER: pumptrace
+          MYSQL_PASSWORD: pumptrace
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: pumptrace
+          POSTGRES_USER: pumptrace
+          POSTGRES_PASSWORD: pumptrace
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U pumptrace -d pumptrace"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust with rustfmt and Clippy
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
+      - name: Check workflows and scripts
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum -c
+          tar -xzf actionlint.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint"
+          shellcheck -x build.sh .github/scripts/*.sh
+      - name: Test Market publishing and retries offline
+        run: bash .github/scripts/test-market.sh
+      - name: Check all crates and run host tests including SQLite
+        run: |
+          host=$(rustc --print host-tuple)
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --target "$host" --all-targets --all-features -- -D warnings
+          cargo test --locked --workspace --target "$host"
+      - name: Test MySQL and PostgreSQL transports and journals
+        run: bash .github/scripts/test-databases.sh
+
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      plugin_version: ${{ steps.version.outputs.plugin_version }}
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the Rust toolchain and WASI target
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy --target wasm32-wasip3
+
+      - name: Resolve the package version and release tag
+        id: version
+        env:
+          BUILD_CHANNEL: ${{ inputs.channel }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .github/plugin.env
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er --arg name "$CARGO_PACKAGE" '.packages[] | select(.name == $name) | .version')
+          tag=""
+          case "$BUILD_CHANNEL" in
+            release)
+              version=${REQUESTED_VERSION#v}
+              if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+                echo "::error::Enter a stable version such as 1.2.3 or v1.2.3."
+                exit 1
+              fi
+              tag="v$version"
+              ;;
+            nightly)
+              # Reruns use the creation date of the original run.
+              day=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at[:10]')
+              tag="nightly-$day-${GITHUB_SHA:0:12}"
+              version="${version%%[-+]*}-nightly.${day//-/}+${GITHUB_SHA:0:12}"
+              ;;
+            "") ;; # Pull requests only build and validate the component.
+            *) echo "::error::Unknown build channel: $BUILD_CHANNEL"; exit 1 ;;
+          esac
+          if [[ -n "$tag" ]]; then
+            echo "PUMPKIN_PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
+          fi
+          {
+            echo "component=$PLUGIN_NAME.wasm"
+            echo "release_tag=$tag"
+            echo "plugin_version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Record commits for this build
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          PREVIOUS_SHA: ${{ github.event.before || github.event.pull_request.base.sha }}
+          BUILD_CHANNEL: ${{ inputs.channel }}
+        run: bash .github/scripts/changes.sh >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install WASI SDK 34.0 and wasm-tools 1.264.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o wasi-sdk.tar.gz https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz
+          curl -fsSL --retry 3 -o wasm-tools.tar.gz https://github.com/bytecodealliance/wasm-tools/releases/download/v1.264.0/wasm-tools-1.264.0-x86_64-linux.tar.gz
+          sha256sum -c <<'CHECKSUMS'
+          b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4  wasi-sdk.tar.gz
+          cd8f0476b2cf39b5ea938b1617cfd26b288323049ba623db111b49da718fd4a1  wasm-tools.tar.gz
+          CHECKSUMS
+          mkdir wasi-sdk wasm-tools
+          tar -xzf wasi-sdk.tar.gz -C wasi-sdk --strip-components=1
+          tar -xzf wasm-tools.tar.gz -C wasm-tools --strip-components=1
+          echo "WASI_SDK_PATH=$RUNNER_TEMP/wasi-sdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/wasm-tools" >> "$GITHUB_PATH"
+
+      - name: Build, validate and package the Wasm component
+        run: bash .github/scripts/build.sh
+
+      - name: Load the plugin on Pumpkin and verify its status
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.plugin_version }}
+        run: bash .github/scripts/smoke.sh "$EXPECTED_VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-wasm
+          path: |
+            target/release-assets/${{ steps.version.outputs.component }}
+            target/release-assets/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: inputs.channel == 'release' || inputs.channel == 'nightly'
+    needs: [checks, wasm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin-wasm
+          path: release-assets
+      - name: Publish the verified build
+        env:
+          BUILD_CHANNEL: ${{ inputs.channel }}
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_SHA: ${{ github.event.before }}
+          RELEASE_TAG: ${{ needs.wasm.outputs.release_tag }}
+          PLUGIN_VERSION: ${{ needs.wasm.outputs.plugin_version }}
+        run: bash .github/scripts/publish.sh

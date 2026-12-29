@@ -112,10 +112,13 @@ PumpTrace 是为 Pumpkin 编写的方块与物品审计插件。
 
 ## 构建
 
-本地工具链为 Rust 1.100.1、WASI SDK 34、wasm-tools 1.264.0 和 Bash。`Cargo.lock` 将 SDK 固定为 [pumpkin-plugin-api 0.3.0+26.4-26.70](https://crates.io/crates/pumpkin-plugin-api/0.3.0+26.4-26.70)。在项目根目录运行下列命令，将 SDK 路径替换为本机安装目录。
+每次分支推送会生成 Nightly 预发布版。正式版从默认分支手动运行 `Releases`，按需勾选上传 Pumpkin Market。GitHub 附件为 `PumpTrace.wasm` 和 `SHA256SUMS`。需要存档预检工具时，从对应版本的源代码中取 `tools/check-player-saves.py`。
+
+本地工具链为 Rust 1.100.1、WASI SDK 34、wasm-tools 1.264.0、Bash、jq、awk 和 GNU coreutils。`Cargo.lock` 将 SDK 固定为 [pumpkin-plugin-api 0.3.0+26.4-26.70](https://crates.io/crates/pumpkin-plugin-api/0.3.0+26.4-26.70)。在项目根目录运行下列命令，将 SDK 路径替换为本机安装目录。
 
 ```sh
-rustup target add wasm32-wasip3
+export RUSTUP_TOOLCHAIN=1.100.1
+rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy --target wasm32-wasip3
 export WASI_SDK_PATH="$HOME/wasi-sdk-34.0"
 cargo fmt --all --check
 cargo clippy --locked --workspace --target "$(rustc --print host-tuple)" --all-targets --all-features -- -D warnings
@@ -123,7 +126,7 @@ cargo test --locked --workspace --target "$(rustc --print host-tuple)"
 ./build.sh
 ```
 
-脚本先在本机运行语言包测试，再构建并校验 Wasm，生成 `dist/PumpTrace.wasm`、`dist/check-player-saves.py` 和 `dist/SHA256SUMS`。运行 `(cd dist && sha256sum -c SHA256SUMS)` 可再次校验。
+脚本先在本机运行语言包测试，再使用与 CI 相同的入口构建并校验 Wasm。发布附件生成在 `target/release-assets/`。本地 `dist/` 还包含存档预检工具、许可证和来源声明，运行 `(cd dist && sha256sum -c SHA256SUMS)` 可校验全部文件。
 
 功能设计参考 [CoreProtect](https://github.com/PlayPro/CoreProtect/tree/060d4dae98577a03ca1fbe612376902d6dee4938) 的检查、筛选与回滚流程。PumpTrace 独立实现了事件采集、数据表和按批次恢复。
 
