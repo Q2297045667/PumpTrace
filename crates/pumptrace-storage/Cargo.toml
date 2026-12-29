@@ -1,0 +1,16 @@
+[package]
+name = "pumptrace-storage"
+version.workspace = true
+edition.workspace = true
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+getrandom = { version = "0.4", features = ["std"] }
+turnloop-mysql = "=0.1.0-beta.2"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+webpki-roots = "1"
+postgres-protocol = "0.6"
+bytes = "1"
+fallible-iterator = "0.2"

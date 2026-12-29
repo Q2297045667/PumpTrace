@@ -1,0 +1,26 @@
+# Number of entries shown on a lookup or batch page (1..20).
+page_size = 6
+# Larger selections are refused in full (1..512).
+max_edits = 128
+# Lifetime of a personal confirmation code (10..300 seconds).
+preview_seconds = 60
+# Record public chat, redacted player commands and sign text.
+log_chat = true
+log_commands = true
+log_signs = true
+# Fetch the matching Mojang language files on startup. English and Simplified
+# Chinese names also work offline. Restart after changing this or [database].
+download_translations = true
+
+[database]
+backend = "sqlite"
+# For a dedicated empty MySQL 8 or PostgreSQL database, replace backend
+# with "mysql" or "postgresql" and uncomment the connection fields.
+# host = "db.example.org"
+# port = 3306                 # Optional. PostgreSQL defaults to 5432.
+# database = "pumptrace"
+# username = "pumptrace"
+# password = "change-me"
+# tls = true                  # Verify the server certificate and hostname.
+# ca_file = "ca.pem"          # Optional CA file in this plugin's data folder.
+# timeout_ms = 3000

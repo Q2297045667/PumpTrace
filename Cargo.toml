@@ -1,0 +1,20 @@
+[workspace]
+members = ["crates/pumptrace", "crates/pumptrace-storage", "crates/pumptrace-i18n"]
+default-members = ["crates/pumptrace"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+anyhow = "1"
+pumptrace-i18n = { path = "crates/pumptrace-i18n" }
+pumptrace-storage = { path = "crates/pumptrace-storage" }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = "s"
+strip = "debuginfo"

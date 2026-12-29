@@ -1,0 +1,17 @@
+{
+  "version": "26.4.1",
+  "languages": {
+    "zh_cn": {
+      "hash": "de1ae476a280886cd270351333c1f05e4ee9c5a5",
+      "size": 572722
+    },
+    "zh_tw": {
+      "hash": "a2b1d5a1ba3db3a00f8faed1a648627cbbbe585a",
+      "size": 576492
+    },
+    "zh_hk": {
+      "hash": "0c63da38a62f3dcb1137edffd7b55b9dfb52a75c",
+      "size": 573560
+    }
+  }
+}

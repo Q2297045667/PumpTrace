@@ -1,0 +1,25 @@
+[package]
+name = "pumptrace"
+version.workspace = true
+edition.workspace = true
+description = "Block and inventory history, inspection and selective rollback for Pumpkin"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+pumptrace-i18n.workspace = true
+pumptrace-storage.workspace = true
+sha1 = "0.10"
+# Cargo.lock pins the full 0.3.0+26.4-26.70 build.
+pumpkin-plugin-api = "=0.3.0"
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache", "wasm32-wasi-vfs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+valence_nbt = { version = "0.8", features = ["binary"] }
+
+[target.'cfg(target_os = "wasi")'.dependencies]
+wasip3 = "0.12"

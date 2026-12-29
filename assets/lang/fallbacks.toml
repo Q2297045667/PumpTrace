@@ -1,0 +1,15 @@
+default = "zh_cn"
+client_language = true
+prefix = "&7[&{brand}PumpTrace&7] &r"
+
+[families]
+en = "en_us"
+zh = "zh_cn"
+
+[colors]
+brand = "6"
+primary = "b"
+secondary = "7"
+success = "a"
+warning = "6"
+error = "c"

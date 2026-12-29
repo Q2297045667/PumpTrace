@@ -1,0 +1,9 @@
+PumpSync
+A Rust reimplementation for Pumpkin of the HuskSync plugin and data formats.
+HuskSync Copyright William278 and contributors, Apache License 2.0.
+https://github.com/WiIIiam278/HuskSync
+
+PumpTrace storage
+The database transport modules under src/ are adapted from PumpSync storage
+(Apache License 2.0), with query binding, transaction handling, bounded
+responses and TLS configuration for PumpTrace.
