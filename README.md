@@ -4,15 +4,15 @@
   <img src="assets/icon.png" width="256" height="256" alt="PumpTrace 图标，橙色像素南瓜上的放大镜与回滚时钟">
 </p>
 
-PumpTrace 是为 Pumpkin 编写的方块与物品审计插件。
+PumpTrace 是为 Pumpkin 编写的方块与物品审计和背包编辑插件。
+
 管理员可以追查玩家的放置、破坏、容器存取、丢弃、拾取和死亡掉落，追踪方块掉落、地面物品合并与漏斗吸取，也能定位爆炸、活塞伸缩及自然变化，预览回滚并按批次恢复。
 
 所有命令从 `/pt` 进入，完整别名为 `/pumptrace`。使用 `/pt help` 查看示例。
 
-默认使用内置 **SQLite**，数据库在 `plugins/data/PumpTrace/history.sqlite3`。
-也可选择 **MySQL** 或 **PostgreSQL**，详见[数据库配置](docs/DATABASES.md)。
+游戏内用 `/pt oi Alex` 查看背包、`/pt oe Alex` 查看末影箱、`/pt si diamond 16` 搜索物品、`/pt lookup a:manage` 查询管理记录。只读窗口用于查看，编辑需要单独授权。
 
-[背包管理与搜索](docs/USAGE.md#背包管理)也使用同一套命令。游戏内用 `/pt oi Alex` 查看背包、`/pt oe Alex` 查看末影箱、`/pt si diamond 16` 搜索物品、`/pt lookup a:manage` 查询管理记录。只读窗口用于查看，编辑需要单独授权。
+支持数据库：SQLite、MySQL、PostgreSQL 详见[数据库配置](docs/DATABASES.md)。
 
 插件默认跟随每位玩家的客户端语言，控制台默认使用简体中文，可在 `lang/fallbacks.toml` 中设置 `default`。
 可在 `plugins/data/PumpTrace/lang/` 添加或覆盖[语言包与命令配色](docs/TRANSLATIONS.md)，再执行 `/pt reload`。
@@ -20,10 +20,10 @@ PumpTrace 是为 Pumpkin 编写的方块与物品审计插件。
 
 ## 安装
 
-使用支持 `pumpkin:plugin@0.2.0` 和 WASI 0.3 的 Pumpkin。
+使用大于 0.3.1+26.4.1-26.70 的 Pumpkin releases 版本
 
-1. 把 `PumpTrace.wasm` 放入服务器的 `plugins/`。首次安装使用独立的插件数据目录。SQLite 会自动建库，MySQL 和 PostgreSQL 需先准备专用空库。
-2. 在 `pumpkin.toml` 中给 PumpTrace 授权。以下配置用于你信任的本地未签名构建。已有对应配置节时修改该节。
+1. 把 `PumpTrace.wasm` 放入服务器的 `plugins/`。
+2. 在 `pumpkin.toml` 中给 PumpTrace 授权。
 
    ```toml
    [plugins.overrides.PumpTrace]
@@ -35,22 +35,20 @@ PumpTrace 是为 Pumpkin 编写的方块与物品审计插件。
    插件声明固定的权限集合:
    
    HTTP 用于下载 Mojang 原版语言资源，DNS 和出站 TCP 用于远程数据库。所有后端都要授予声明中的 `network.udp.bind`。只有 SQLite 会绑定本机回环地址上的 UDP 端口来独占数据目录，不发送数据报。
-   离线环境可在首次启动前复制本项目的 `config.toml` 到插件数据目录，将 `download_translations` 设为 `false`。
-
-4. **要自动修复转移期间被截断的玩家存档**，把 `dist/check-player-saves.py` 放在服务端工作目录。保持玩家数据保存开启，在每次冷启动和崩溃重启时先运行预检。例如在 Linux 启动脚本中使用以下命令，按实际路径替换可执行文件名。脚本仅依赖 Python 3.8 及以上版本的标准库。
+   
+4. **要自动修复转移期间被截断的玩家存档**，把 `dist/check-player-saves.py` 放在服务端工作目录。例如在 Linux 启动脚本中使用以下命令，按实际路径替换可执行文件名。
 
    ```sh
    python3 ./check-player-saves.py --world world && exec ./pumpkin
    ```
 
-   `--world` 指向包含 `players/data/` 的世界目录。仅在停服后、启动前执行。预检只读取检查点中列出的玩家文件，只向插件数据目录写入判定结果。直接启动 Wasm 仍能核对转移凭据，但无法仅凭空背包判断存档是否截断。详见[恢复范围和边界](docs/USAGE.md#跨玩家转移与崩溃恢复)。
+   `--world` 指向包含 `players/data/` 的世界目录。仅在停服后、启动前执行。详见[恢复范围和边界](docs/USAGE.md#跨玩家转移与崩溃恢复)。
 
 5. 启动后，在控制台输入 `pt status`，核对数据库、历史记录、待核对和等待上线的操作及本次丢失数。用 `pt consumer` 检查积压、磁盘暂存、写入失败次数和最慢批次耗时。
 6. 检查 `plugins/data/PumpTrace/config.toml`，按需调整默认开启的 `log_chat`、`log_commands` 和 `log_signs`，再执行 `pt reload`。
 7. 在游戏中放一个石块，稍等片刻后输入 `/pt inspect`，左击石块应看到放置者且石块仍在。再次输入同一命令退出检查模式。
 
 插件在提交历史前尝试将当前批次暂存到 `plugins/data/PumpTrace/pending/`。断连时也会暂存退出快照。恢复时只补写原库的历史和快照，不会重跑原命令。
-独立的[跨玩家转移](docs/USAGE.md#跨玩家转移与崩溃恢复)按持久化决定与槽位凭据核对结算。出现待核对提示时先检查实际槽位，避免重复发放。详见[写入与故障恢复](docs/DATABASES.md#写入与故障恢复)。
 
 ## 执行回滚
 
@@ -65,7 +63,7 @@ PumpTrace 是为 Pumpkin 编写的方块与物品审计插件。
 | `/pt restore 1` | 预览撤销第 1 批回滚，按实际批次号替换 1 |
 | `/pt apply <新确认码>` | 恢复这一批已回滚的记录 |
 
-预览不会修改世界。确认码默认 60 秒有效，仅限发起人使用一次。执行前可以用 `/pt cancel` 取消。建议先在世界副本上演练。
+预览不会修改世界。确认码默认 60 秒有效，仅限发起人使用一次。执行前可以用 `/pt cancel` 取消。
 
 ## 按变动类型排查
 
@@ -84,9 +82,9 @@ PumpTrace 是为 Pumpkin 编写的方块与物品审计插件。
 | 爆炸破坏的方块 | `/pt lookup a:explosion t:5m r:12` |
 | 熔岩和水接触生成的黑曜石 | `/pt lookup a:natural u:#form b:obsidian t:10m r:12` |
 
-用 `/pt near` 查附近 5 格，`/pt page 2` 翻页，`/pt tp 42` 前往记录 42 附近。管理员可用 `/pt undo` 预览撤销个人最近一次成功操作。聊天、命令和告示牌另需 `PumpTrace:command.sensitive` 权限。
+用 `/pt near` 查附近 5 格，`/pt page 2` 翻页，`/pt tp 42` 前往记录 42 附近。管理员可用 `/pt undo` 预览撤销个人最近一次成功操作。
 
-所有回滚都需要时间和范围。除爆炸、自然变化、合并、漏斗吸取外还需指定 `u:`。省略 `a:` 的回滚只处理玩家放置和破坏。审计类记录只供查询，告示牌文字可单独回滚。
+所有回滚都需要时间和范围。除爆炸、自然变化、合并、漏斗吸取外还需指定 `u:`。省略 `a:` 的回滚只处理玩家放置和破坏。
 
 ### 死亡掉落被合并后吸入漏斗
 
@@ -106,15 +104,17 @@ PumpTrace 是为 Pumpkin 编写的方块与物品审计插件。
 
 **挖掘后回滚会先收回原掉落物。** 挖掉黏土后，回滚需要那一堆原始黏土球。有人拾取时，先回滚拾取，再回滚破坏。恢复时按相反顺序操作。爆炸和自然破坏产生的可配对掉落同样处理。缺少原实体、数量或组件不符、多个位置共用一堆掉落且归属不清时，会跳过相关方块。
 
-**空容器可以随方块复原。** 支持无附加数据的单箱、单个陷阱箱和关闭的木桶。放入物品后，即使已拿到确认码，插件也会拒绝移除容器。原容器内的存取另用 `a:container` 回滚。告示牌仍按整牌快照复原。活塞目前只供查询。
+**空容器可以随方块复原。** 支持无附加数据的单箱、单个陷阱箱和关闭的木桶。放入物品后，即使已拿到确认码，插件也会拒绝移除容器。原容器内的存取另用 `a:container` 回滚。
 
 其他文档：[命令与权限](docs/USAGE.md) · [功能范围](docs/FEATURES.md) · [数据库与恢复](docs/DATABASES.md) · [语言与配色](docs/TRANSLATIONS.md)
 
 ## 构建
 
-每次分支推送会生成 Nightly 预发布版。正式版从默认分支手动运行 `Releases`，按需勾选上传 Pumpkin Market。GitHub 附件为 `PumpTrace.wasm` 和 `SHA256SUMS`。需要存档预检工具时，从对应版本的源代码中取 `tools/check-player-saves.py`。
+每次分支推送会生成 Nightly 预发布版。正式版从默认分支手动运行 `Releases`。
 
-本地工具链为 Rust 1.100.1、WASI SDK 34、wasm-tools 1.264.0、Bash、jq、awk 和 GNU coreutils。`Cargo.lock` 将 SDK 固定为 [pumpkin-plugin-api 0.3.0+26.4-26.70](https://crates.io/crates/pumpkin-plugin-api/0.3.0+26.4-26.70)。在项目根目录运行下列命令，将 SDK 路径替换为本机安装目录。
+GitHub 附件为 `PumpTrace.wasm` 和 `SHA256SUMS`。需要存档预检工具时，从对应版本的源代码中取 `tools/check-player-saves.py`。
+
+本地工具链为 Rust 1.100.1、WASI SDK 34、wasm-tools 1.264.0、Bash、jq、awk 和 GNU coreutils。
 
 ```sh
 export RUSTUP_TOOLCHAIN=1.100.1
@@ -126,8 +126,8 @@ cargo test --locked --workspace --target "$(rustc --print host-tuple)"
 ./build.sh
 ```
 
-脚本先在本机运行语言包测试，再使用与 CI 相同的入口构建并校验 Wasm。发布附件生成在 `target/release-assets/`。本地 `dist/` 还包含存档预检工具、许可证和来源声明，运行 `(cd dist && sha256sum -c SHA256SUMS)` 可校验全部文件。
+脚本先在本机运行语言包测试，再使用与 CI 相同的入口构建并校验 Wasm。发布附件生成在 `target/release-assets/`。
 
-功能设计参考 [CoreProtect](https://github.com/PlayPro/CoreProtect/tree/060d4dae98577a03ca1fbe612376902d6dee4938) 的检查、筛选与回滚流程。PumpTrace 独立实现了事件采集、数据表和按批次恢复。
+功能设计参考 [CoreProtect](https://github.com/PlayPro/CoreProtect) 的检查、筛选与回滚流程。PumpTrace 独立实现了事件采集、数据表和按批次恢复。
 
-远程数据库驱动改编自 PumpSync。发布组件时附带 [Apache 2.0 许可证](crates/pumptrace-storage/LICENSE)和[来源声明](crates/pumptrace-storage/NOTICE)。
+背包部分参考 [OpenInv](https://github.com/Jikoo/OpenInv)。
